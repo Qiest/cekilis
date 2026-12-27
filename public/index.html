@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yılbaşı Çekilişi</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1a17;--yuzey:#172521;--cizgi:#2c423b;--yazi:#f1ede4;--soluk:#9db0a8;--vurgu:#d9b66f;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--yazi);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:420px;margin:0 auto;padding:40px 22px}
+header{border-bottom:2px solid var(--vurgu);padding-bottom:18px;margin-bottom:22px}
+.bilgi{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+#isimler{display:grid;gap:8px;margin:10px 0 16px}
+#isimler button{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;text-align:left;font-weight:500}
+#isimler span{font-size:.85rem;color:var(--soluk);flex:none}
+#isimler [aria-pressed=true]{border-color:var(--vurgu);box-shadow:inset 3px 0 0 var(--vurgu)}
+h1{margin:0;font-size:2rem;font-weight:600;letter-spacing:-.02em;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+p{margin:6px 0;color:var(--soluk)}
+.butce{margin-bottom:32px}
+label{display:block;margin-bottom:6px;color:var(--soluk)}
+select,input,button{width:100%;font:inherit;padding:13px 14px;border-radius:8px;border:1px solid var(--cizgi);background:var(--yuzey);color:var(--yazi);margin-bottom:10px}
+button{cursor:pointer;font-weight:600}
+button.ana{background:var(--vurgu);border-color:var(--vurgu);color:#0f1a17}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--vurgu);outline-offset:2px}
+#sonuc{margin-top:20px;padding:22px 0;border-top:1px solid var(--cizgi);border-bottom:1px solid var(--cizgi)}
+#alici{margin:4px 0 16px;font-size:1.5rem;font-weight:600;color:var(--yazi);overflow-wrap:anywhere}
+dialog{width:min(92vw,420px);background:var(--bg);color:var(--yazi);border:1px solid var(--cizgi);border-radius:10px;padding:20px}
+dialog::backdrop{background:#000b}
+li{margin-bottom:8px;overflow-wrap:anywhere}
+ul{padding-left:18px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="baslik">Yılbaşı Çekilişi</h1>
+    <div class="bilgi"><p>Hediye bütçesi: 500 TL</p></div>
+  </header>
+  <div class="bilgi"><p>Adınızı seçin</p><p id="sayac"></p></div>
+  <div id="isimler"></div>
+  <button id="cek" class="ana" >Çekiliş Yap</button>
+  <p id="durum" role="status"></p>
+  <section id="sonuc" hidden>
+    <p>Hediye alacağınız kişi</p>
+    <div id="alici"></div>
+    <button id="gizle">Sonucu Gizle</button>
+  </section>
+</main>
+
+<dialog id="panel">
+  <div id="giris">
+    <label for="sifre">Şifre</label>
+    <input id="sifre" type="password" inputmode="numeric" autocomplete="off">
+    <p id="hata" role="alert"></p>
+    <button id="onay" class="ana">Giriş</button>
+  </div>
+  <div id="yonetim" hidden>
+    <ul id="liste"></ul>
+    <button id="sifirla">Çekilişi Sıfırla</button>
+  </div>
+  <button id="kapat">Kapat</button>
+</dialog>
+
+<script>
+const K=["Minik protein barı","Zenci ERDEN","ÇAY","Sarı Faruk KÖSE","Melicardi KOCABAŞ","LORD Cihat Ümmet AKSOY"];
+const $=id=>document.getElementById(id);
+let secim=null,cekenler=[];
+function ciz(){
+  $("isimler").replaceChildren(...K.map((ad,i)=>{
+    const d=document.createElement("button"),e=document.createElement("span");
+    d.type="button";d.textContent=ad;d.setAttribute("aria-pressed",secim===i);
+    e.textContent=cekenler.includes(i)?"Çekti":"Bekliyor";d.append(e);
+    d.onclick=()=>{secim=i;gizle();ciz()};
+    return d;
+  }));
+  $("sayac").textContent=`${cekenler.length} / ${K.length} kişi çekti`;
+}
+
+let cihaz;
+try{cihaz=localStorage.getItem("cihaz")}catch(e){}
+if(!cihaz){
+  cihaz=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+  try{localStorage.setItem("cihaz",cihaz)}catch(e){}
+}
+
+async function iste(govde){
+  const r=await fetch("/api/cekilis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(govde)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||j.hata)throw new Error(j.hata||"Bir sorun oluştu. Tekrar deneyin.");
+  return j;
+}
+function gizle(){$("sonuc").hidden=true;$("alici").textContent="";$("durum").textContent=""}
+
+async function yenile(){
+  try{cekenler=(await iste({islem:"durum"})).cekenler;ciz()}catch(e){}
+}
+ciz();yenile();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)yenile()});
+$("gizle").onclick=gizle;
+$("cek").onclick=async()=>{
+  const i=secim;
+  gizle();
+  if(i===null){$("durum").textContent="Önce adınızı seçin.";return}
+  $("cek").disabled=true;
+  try{
+    const j=await iste({islem:"cek",i,cihaz});
+    yenile();
+    if(secim===i){$("alici").textContent=j.alici;$("sonuc").hidden=false}
+  }catch(e){$("durum").textContent=e.message}
+  $("cek").disabled=false;
+};
+
+let tik=0,zaman,sifre="",onayBekliyor=false;
+$("baslik").onclick=()=>{
+  clearTimeout(zaman);zaman=setTimeout(()=>tik=0,1200);
+  if(++tik<5)return;
+  tik=0;gizle();
+  $("giris").hidden=false;$("yonetim").hidden=true;$("sifre").value="";$("hata").textContent="";
+  $("panel").showModal();
+};
+function listele(liste){
+  $("liste").replaceChildren(...liste.map(t=>{const li=document.createElement("li");li.textContent=t;return li}));
+  onayBekliyor=false;$("sifirla").textContent="Çekilişi Sıfırla";
+}
+$("onay").onclick=async()=>{
+  sifre=$("sifre").value;
+  try{
+    listele((await iste({islem:"admin",sifre})).liste);
+    $("giris").hidden=true;$("yonetim").hidden=false;
+  }catch(e){$("hata").textContent=e.message}
+};
+$("sifre").onkeydown=e=>{if(e.key==="Enter")$("onay").click()};
+$("sifirla").onclick=async()=>{
+  if(!onayBekliyor){onayBekliyor=true;$("sifirla").textContent="Onaylamak için tekrar basın";return}
+  try{listele((await iste({islem:"admin",sifre,sifirla:true})).liste);gizle();yenile()}
+  catch(e){$("sifirla").textContent=e.message}
+};
+$("kapat").onclick=()=>$("panel").close();
+$("panel").onclose=()=>{sifre="";$("liste").replaceChildren()};
+</script>
+</body>
+</html>
